@@ -1,0 +1,289 @@
+local player = game.Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local RS = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+-- Crear ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Función draggable (PC y móvil)
+local function makeDraggable(frame)
+	local dragging, dragInput, dragStart, startPos
+	local function update(input)
+		local delta = input.Position - dragStart
+		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+									startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	frame.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+	RS.RenderStepped:Connect(function()
+		if dragging and dragInput then
+			update(dragInput)
+		end
+	end)
+end
+
+-- Botón principal "FerLock"
+local mainButton = Instance.new("TextButton")
+mainButton.Size = UDim2.new(0,120,0,40)
+mainButton.Position = UDim2.new(0.1,50,0.1,50)
+mainButton.Text = "FerLock"
+mainButton.TextColor3 = Color3.fromRGB(255,255,255)
+mainButton.BackgroundColor3 = Color3.fromRGB(0,0,0)
+mainButton.BorderSizePixel = 0
+mainButton.TextScaled = true
+mainButton.Parent = screenGui
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0,12)
+mainCorner.Parent = mainButton
+
+local function addRainbowBorder(button)
+	local borderFrame = Instance.new("Frame")
+	borderFrame.Size = UDim2.new(1,4,1,4)
+	borderFrame.Position = UDim2.new(0,-2,0,-2)
+	borderFrame.BackgroundTransparency = 1
+	borderFrame.BorderSizePixel = 0
+	borderFrame.ZIndex = button.ZIndex - 1
+	borderFrame.Parent = button
+	local rainbowCorner = Instance.new("UICorner")
+	rainbowCorner.CornerRadius = UDim.new(0,12)
+	rainbowCorner.Parent = borderFrame
+	RS.RenderStepped:Connect(function()
+		borderFrame.BackgroundColor3 = Color3.fromHSV(tick()%5/5,1,1)
+		borderFrame.BackgroundTransparency = 0.5
+	end)
+end
+
+addRainbowBorder(mainButton)
+makeDraggable(mainButton)
+
+-- Sub-frame negro
+local subFrame = Instance.new("Frame")
+subFrame.Size = UDim2.new(0,150,0,120)
+subFrame.Position = UDim2.new(0.1,50,0.2,110)
+subFrame.BackgroundColor3 = Color3.fromRGB(0,0,0)
+subFrame.Visible = false
+subFrame.Parent = screenGui
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0,12)
+frameCorner.Parent = subFrame
+makeDraggable(subFrame)
+
+-- Crear botones
+local function createButton(name, posY)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0,130,0,30)
+	btn.Position = UDim2.new(0,10,0,posY)
+	btn.Text = name
+	btn.TextScaled = true
+	btn.BackgroundColor3 = Color3.fromRGB(0,0,0)
+	btn.TextColor3 = Color3.fromRGB(255,255,255)
+	btn.Parent = subFrame
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0,12)
+	corner.Parent = btn
+	addRainbowBorder(btn)
+	return btn
+end
+
+local aimButton = createButton("Aimbot",10)
+local espButton = createButton("ESP",45)
+local silentButton = createButton("Silent Aim",80)
+
+-- Notificación momentánea
+local notif = Instance.new("TextLabel")
+notif.Size = UDim2.new(0,150,0,30)
+notif.Position = UDim2.new(0.5,-75,0.05,0)
+notif.BackgroundColor3 = Color3.fromRGB(0,0,0)
+notif.TextColor3 = Color3.fromRGB(255,255,255)
+notif.TextScaled = true
+notif.Text = ""
+notif.Visible = false
+notif.Parent = screenGui
+local notifCorner = Instance.new("UICorner")
+notifCorner.CornerRadius = UDim.new(0,12)
+notifCorner.Parent = notif
+local function showNotif(text)
+	notif.Text = text
+	notif.Visible = true
+	local tween = TweenService:Create(notif,TweenInfo.new(0.3),{BackgroundTransparency=0.2})
+	tween:Play()
+	delay(1.2,function()
+		local tweenOut = TweenService:Create(notif,TweenInfo.new(0.3),{BackgroundTransparency=1})
+		tweenOut:Play()
+		wait(0.3)
+		notif.Visible = false
+	end)
+end
+
+mainButton.MouseButton1Click:Connect(function()
+	subFrame.Visible = not subFrame.Visible
+end)
+
+-- Variables
+local aimActive = false
+local espActive = false
+local silentActive = false
+local targetPlayer = nil
+local espHighlights = {}
+local espNames = {}
+
+local function getClosestPlayer()
+	local closest, closestDist = nil, math.huge
+	for _, plr in pairs(game.Players:GetPlayers()) do
+		if plr ~= player and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local hrp = plr.Character.HumanoidRootPart
+			local pos, onScreen = camera:WorldToViewportPoint(hrp.Position)
+			if onScreen then
+				local screenCenter = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+				local dist = (Vector2.new(pos.X,pos.Y) - screenCenter).Magnitude
+				if dist < closestDist then
+					closestDist = dist
+					closest = plr
+				end
+			end
+		end
+	end
+	return closest
+end
+
+local function getClosestToCursor()
+	local closestPlayer = nil
+	local shortestDist = math.huge
+	local cursorPos = Vector2.new(player:GetMouse().X, player:GetMouse().Y)
+	for _, plr in pairs(game.Players:GetPlayers()) do
+		if plr ~= player and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local hrpPos = plr.Character.HumanoidRootPart.Position
+			local screenPos, onScreen = camera:WorldToViewportPoint(hrpPos)
+			if onScreen then
+				local dist = (Vector2.new(screenPos.X, screenPos.Y) - cursorPos).Magnitude
+				if dist < shortestDist then
+					shortestDist = dist
+					closestPlayer = plr
+				end
+			end
+		end
+	end
+	return closestPlayer
+end
+
+-- Toggle botones
+aimButton.MouseButton1Click:Connect(function()
+	if not aimActive then
+		targetPlayer = getClosestPlayer()
+		if targetPlayer then
+			showNotif("Aimbot: "..targetPlayer.Name)
+			aimActive = true
+		else
+			showNotif("No hay jugadores disponibles")
+		end
+	else
+		aimActive = false
+		showNotif("Aimbot desactivado")
+		targetPlayer = nil
+	end
+end)
+
+espButton.MouseButton1Click:Connect(function()
+	espActive = not espActive
+	if not espActive then
+		for _, h in pairs(espHighlights) do h:Destroy() end
+		for _, n in pairs(espNames) do n:Destroy() end
+		espHighlights = {}
+		espNames = {}
+	end
+end)
+
+silentButton.MouseButton1Click:Connect(function()
+	silentActive = not silentActive
+	if silentActive then
+		showNotif("Silent Aim Activado")
+	else
+		showNotif("Silent Aim Desactivado")
+	end
+end)
+
+-- Función Silent Aim real
+local function getSilentAimDirection()
+	if not silentActive then return nil end
+	local target = getClosestToCursor()
+	if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+		return (target.Character.HumanoidRootPart.Position - camera.CFrame.Position).Unit
+	end
+	return nil
+end
+
+-- Disparo con mouse
+player:GetMouse().Button1Down:Connect(function()
+	if silentActive then
+		local dir = getSilentAimDirection()
+		if dir then
+			-- Aquí integra tu disparo real hacia dir
+			-- Ejemplo conceptual:
+			-- game.ReplicatedStorage.FireBullet:FireServer(dir)
+		end
+	end
+end)
+
+-- Loop principal
+RS.RenderStepped:Connect(function()
+	-- Aimbot fijo
+	if aimActive and targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+		local hrp = targetPlayer.Character.HumanoidRootPart
+		camera.CFrame = CFrame.new(camera.CFrame.Position, hrp.Position)
+	end
+
+	local silentTarget = nil
+	if silentActive then
+		silentTarget = getClosestToCursor()
+	end
+
+	-- ESP dinámico
+	if espActive then
+		for _, h in pairs(espHighlights) do h:Destroy() end
+		for _, n in pairs(espNames) do n:Destroy() end
+		espHighlights = {}
+		espNames = {}
+
+		for _, plr in pairs(game.Players:GetPlayers()) do
+			if plr ~= player and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
+				local char = plr.Character
+				local humanoid = char:FindFirstChildOfClass("Humanoid")
+				if humanoid.Health > 0 then
+					local highlight = Instance.new("Highlight")
+					highlight.Adornee = char
+					highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+					highlight.FillTransparency = 0.6
+					highlight.OutlineTransparency = 0
+					if silentActive and silentTarget == plr then
+						highlight.FillColor = Color3.fromRGB(255,0,0)
+						highlight.OutlineColor = Color3.fromRGB(255,0,0)
+					else
+						highlight.FillColor = Color3.fromHSV(tick()%5/5,1,1)
+						highlight.OutlineColor = Color3.fromHSV(tick()%5/5,1,1)
+					end
+					highlight.Parent = camera
+					table.insert(espHighlights, highlight)
+
+					local hrp = char:FindFirstChild("HumanoidRootPart")
+					if hrp then
+						local nameBillboard = Instance.new("BillboardGui")
+						nameBillboard.Adornee = hrp
+						nameBillboard.Size = UDim2.new(0,80,0,20)
+						nameBillboard.
